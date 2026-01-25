@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Multiplayer Bingo Game</title>
+    <title>Multiplayer Meeting Bingo</title>
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
@@ -16,11 +16,13 @@
         const { useState } = React;
 
         const DEFAULT_ITEMS = [
-          'Coffee', 'Pizza', 'Music', 'Books', 'Movies',
-          'Gaming', 'Travel', 'Beach', 'Mountains', 'Coding',
-          'Art', 'Dance', 'Yoga', 'Running', 'Cycling',
-          'Photography', 'Cooking', 'Baking', 'Gardening', 'Pets',
-          'Sunrise', 'Sunset', 'Rain', 'Snow', 'Stars'
+          'Status update', 'Action items', 'Parking lot', 'Next steps', 'Open discussion', 'Stakeholder',
+          'Touch base', 'Follow-up', 'Deliverables', 'Milestones', 'Dependencies', 'Risks', 'Blockers', 
+          'Ownership', 'Timeline review', 'Capacity planning', 'Resource allocation', 'Process', 'Metrics', 
+          'Escalations', 'Assumptions', 'Decision log', 'Update', 'Governance review', 'Lessons learned', 
+          'Synergy', 'Alignment', 'Momentum', 'Bandwidth', 'Visibility', 'Leverage', 'Buy-in', 'Scalability', 'Prioritization', 
+          'Enablement', 'Optimization', 'Accountability', 'Transparency', 'Roadmap', 'Cadence', 'Streamline', 'Impact', 'Outcomes', 
+          'Focus', 'Readiness', 'Velocity', 'Northstar', 
         ];
 
         // Lucide React icons as SVG components
