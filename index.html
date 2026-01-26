@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Multiplayer Bingo Game</title>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
@@ -20,9 +21,7 @@
     <script type="text/babel">
         const { useState, useEffect } = React;
 
-        // 🔥 FIREBASE CONFIG - REPLACE WITH YOUR OWN
-        // Your web app's Firebase configuration
-        // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+        // 🔥 FIREBASE CONFIG
         const firebaseConfig = {
           apiKey: "AIzaSyCSan1ZAZX4bSPknUxDRvjEQV8pe8D9Iyw",
           authDomain: "meeting-bingo-f8cd2.firebaseapp.com",
@@ -36,20 +35,28 @@
 
         // Initialize Firebase
         let db;
+        let appCheckInitialized = false;
+        
         try {
           firebase.initializeApp(firebaseConfig);
           db = firebase.database();
+          
+          // Initialize App Check with better error handling
+          const appCheck = firebase.appCheck();
+          appCheck.activate(
+            '6LcoXVYsAAAAAJ1dGQkafbwole_oBEycaqnqnZnd',
+            true // Auto-refresh
+          ).then(() => {
+            console.log('App Check initialized successfully');
+            appCheckInitialized = true;
+          }).catch((error) => {
+            console.warn('App Check initialization failed (continuing anyway):', error);
+            appCheckInitialized = true; // Allow app to continue even if App Check fails
+          });
         } catch (error) {
           console.error("Firebase initialization error:", error);
         }
 
-        const appCheck = firebase.appCheck();
-        // Pass your reCAPTCHA v3 site key (public key) to activate(). Make sure this
-        // key is the counterpart to the secret key you set in the Firebase console.
-        appCheck.activate(
-          '6LcoXVYsAAAAAJ1dGQkafbwole_oBEycaqnqnZnd', true); 
-
-        
         const DEFAULT_ITEMS = [
           'Coffee', 'Pizza', 'Music', 'Books', 'Movies',
           'Gaming', 'Travel', 'Beach', 'Mountains', 'Coding',
@@ -76,11 +83,12 @@
         };
 
         const BingoGame = () => {
-          const [mode, setMode] = useState('home'); // home, host, join, game
+          const [mode, setMode] = useState('home');
           const [gameCode, setGameCode] = useState('');
           const [joinCode, setJoinCode] = useState('');
           const [playerName, setPlayerName] = useState('');
           const [playerId, setPlayerId] = useState('');
+          const [loading, setLoading] = useState(false);
           
           // Game state
           const [itemsInput, setItemsInput] = useState(DEFAULT_ITEMS.join(', '));
@@ -96,7 +104,7 @@
 
             const gameRef = db.ref(`games/${gameCode}`);
             
-            gameRef.on('value', (snapshot) => {
+            const handleUpdate = (snapshot) => {
               const data = snapshot.val();
               if (data) {
                 setBingoItems(data.items || []);
@@ -104,6 +112,11 @@
                 setCalledItems(data.calledItems || []);
                 setWinners(data.winners || []);
               }
+            };
+            
+            gameRef.on('value', handleUpdate, (error) => {
+              console.error('Database read error:', error);
+              alert('Error connecting to game. Please check your connection and try again.');
             });
 
             return () => gameRef.off();
@@ -116,7 +129,7 @@
             return card.map(item => ({ text: item, marked: item === 'FREE' }));
           };
 
-          const hostGame = () => {
+          const hostGame = async () => {
             const items = itemsInput
               .split(',')
               .map(item => item.trim())
@@ -127,52 +140,69 @@
               return;
             }
 
-            const code = generateGameCode();
-            const id = Date.now().toString();
+            setLoading(true);
             
-            setGameCode(code);
-            setPlayerId(id);
-            setBingoItems(items);
-            
-            const card = generateCard(items);
-            setMyCard(card);
+            try {
+              const code = generateGameCode();
+              const id = Date.now().toString();
+              
+              setGameCode(code);
+              setPlayerId(id);
+              setBingoItems(items);
+              
+              const card = generateCard(items);
+              setMyCard(card);
 
-            // Create game in Firebase
-            db.ref(`games/${code}`).set({
-              items: items,
-              players: {
-                [id]: {
-                  id: id,
-                  name: playerName,
-                  card: card,
-                  isHost: true
-                }
-              },
-              calledItems: [],
-              winners: [],
-              createdAt: Date.now()
-            });
+              // Create game in Firebase
+              await db.ref(`games/${code}`).set({
+                items: items,
+                players: {
+                  [id]: {
+                    id: id,
+                    name: playerName,
+                    card: card,
+                    isHost: true
+                  }
+                },
+                calledItems: [],
+                winners: [],
+                createdAt: Date.now()
+              });
 
-            setMode('game');
+              setMode('game');
+            } catch (error) {
+              console.error('Error creating game:', error);
+              alert('Failed to create game. Please try again.');
+            } finally {
+              setLoading(false);
+            }
           };
 
-          const joinGame = () => {
+          const joinGame = async () => {
             if (!joinCode || !playerName) {
               alert('Please enter game code and your name');
               return;
             }
 
             const code = joinCode.toUpperCase();
+            setLoading(true);
             
-            // Check if game exists
-            db.ref(`games/${code}`).once('value', (snapshot) => {
+            try {
+              console.log('Attempting to join game:', code);
+              
+              // Check if game exists
+              const snapshot = await db.ref(`games/${code}`).once('value');
+              
               if (!snapshot.exists()) {
-                alert('Game not found!');
+                alert('Game not found! Please check the code and try again.');
+                setLoading(false);
                 return;
               }
 
               const gameData = snapshot.val();
               const id = Date.now().toString();
+              
+              console.log('Game found, joining...');
               
               setGameCode(code);
               setPlayerId(id);
@@ -182,38 +212,53 @@
               setMyCard(card);
 
               // Add player to game
-              db.ref(`games/${code}/players/${id}`).set({
+              await db.ref(`games/${code}/players/${id}`).set({
                 id: id,
                 name: playerName,
                 card: card,
                 isHost: false
               });
 
+              console.log('Successfully joined game');
               setMode('game');
-            });
+            } catch (error) {
+              console.error('Error joining game:', error);
+              alert(`Failed to join game: ${error.message}. Please check the code and try again.`);
+            } finally {
+              setLoading(false);
+            }
           };
 
-          const toggleSquare = (index) => {
+          const toggleSquare = async (index) => {
             const item = myCard[index];
             
             if (item.text === 'FREE') {
               const newCard = [...myCard];
               newCard[index] = { ...item, marked: !item.marked };
               setMyCard(newCard);
-              db.ref(`games/${gameCode}/players/${playerId}/card`).set(newCard);
+              
+              try {
+                await db.ref(`games/${gameCode}/players/${playerId}/card`).set(newCard);
+              } catch (error) {
+                console.error('Error updating card:', error);
+              }
               return;
             }
             
-            // Add to called items if not already called
-            if (!calledItems.includes(item.text)) {
-              db.ref(`games/${gameCode}/calledItems`).set([...calledItems, item.text]);
+            try {
+              // Add to called items if not already called
+              if (!calledItems.includes(item.text)) {
+                await db.ref(`games/${gameCode}/calledItems`).set([...calledItems, item.text]);
+              }
+              
+              // Toggle square
+              const newCard = [...myCard];
+              newCard[index] = { ...item, marked: !item.marked };
+              setMyCard(newCard);
+              await db.ref(`games/${gameCode}/players/${playerId}/card`).set(newCard);
+            } catch (error) {
+              console.error('Error toggling square:', error);
             }
-            
-            // Toggle square
-            const newCard = [...myCard];
-            newCard[index] = { ...item, marked: !item.marked };
-            setMyCard(newCard);
-            db.ref(`games/${gameCode}/players/${playerId}/card`).set(newCard);
           };
 
           const checkWinner = (card) => {
@@ -228,7 +273,7 @@
             return false;
           };
 
-          const claimBingo = () => {
+          const claimBingo = async () => {
             const player = players.find(p => p.id === playerId);
             if (!player) return;
 
@@ -238,15 +283,20 @@
             }
             
             if (checkWinner(myCard)) {
-              db.ref(`games/${gameCode}/winners`).set([...winners, player.name]);
-              alert(`🎉 Congratulations ${player.name}! You have BINGO!`);
+              try {
+                await db.ref(`games/${gameCode}/winners`).set([...winners, player.name]);
+                alert(`🎉 Congratulations ${player.name}! You have BINGO!`);
+              } catch (error) {
+                console.error('Error claiming bingo:', error);
+                alert('Failed to claim BINGO. Please try again.');
+              }
             } else {
               alert('Not quite! You need 5 in a row (horizontal, vertical, or diagonal).');
             }
           };
 
           const resetGame = () => {
-            if (confirm('Are you sure you want to reset the game?')) {
+            if (confirm('Are you sure you want to leave the game?')) {
               setMode('home');
               setGameCode('');
               setJoinCode('');
@@ -277,7 +327,7 @@
                     
                     <button
                       onClick={() => setMode('host')}
-                      disabled={!playerName}
+                      disabled={!playerName || loading}
                       className="w-full px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition font-bold disabled:bg-gray-400"
                     >
                       Host New Game
@@ -298,14 +348,15 @@
                       onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                       placeholder="Enter game code"
                       className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 uppercase"
+                      maxLength={6}
                     />
                     
                     <button
                       onClick={joinGame}
-                      disabled={!playerName || !joinCode}
+                      disabled={!playerName || !joinCode || loading}
                       className="w-full px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-bold disabled:bg-gray-400"
                     >
-                      Join Game
+                      {loading ? 'Joining...' : 'Join Game'}
                     </button>
                   </div>
                 </div>
@@ -322,6 +373,7 @@
                     <button
                       onClick={() => setMode('home')}
                       className="text-purple-600 hover:text-purple-800 mb-4"
+                      disabled={loading}
                     >
                       ← Back
                     </button>
@@ -337,6 +389,7 @@
                       placeholder="Coffee, Pizza, Music, Books, Movies, ..."
                       rows={8}
                       className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-4 font-mono"
+                      disabled={loading}
                     />
                     
                     <div className="flex justify-between items-center text-sm text-gray-600 mb-4">
@@ -350,9 +403,10 @@
                     
                     <button
                       onClick={hostGame}
-                      className="w-full px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition font-bold"
+                      disabled={loading}
+                      className="w-full px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition font-bold disabled:bg-gray-400"
                     >
-                      Create Game
+                      {loading ? 'Creating Game...' : 'Create Game'}
                     </button>
                   </div>
                 </div>
