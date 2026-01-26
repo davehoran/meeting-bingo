@@ -3,136 +3,206 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Multiplayer Meeting Bingo</title>
+    <title>Multiplayer Bingo Game</title>
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 </head>
 <body>
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState } = React;
+        const { useState, useEffect } = React;
+
+        // 🔥 FIREBASE CONFIG - REPLACE WITH YOUR OWN
+        const firebaseConfig = {
+          apiKey: "YOUR_API_KEY",
+          authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+          databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+          projectId: "YOUR_PROJECT_ID",
+          storageBucket: "YOUR_PROJECT_ID.appspot.com",
+          messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+          appId: "YOUR_APP_ID"
+        };
+
+        // Initialize Firebase
+        let db;
+        try {
+          firebase.initializeApp(firebaseConfig);
+          db = firebase.database();
+        } catch (error) {
+          console.error("Firebase initialization error:", error);
+        }
 
         const DEFAULT_ITEMS = [
-          'Status update', 'Action items', 'Parking lot', 'Next steps', 'Open discussion', 'Stakeholder',
-          'Touch base', 'Follow-up', 'Deliverables', 'Milestones', 'Dependencies', 'Risks', 'Blockers', 
-          'Ownership', 'Timeline review', 'Capacity planning', 'Resource allocation', 'Process', 'Metrics', 
-          'Escalations', 'Assumptions', 'Decision log', 'Update', 'Governance review', 'Lessons learned', 
-          'Synergy', 'Alignment', 'Momentum', 'Bandwidth', 'Visibility', 'Leverage', 'Buy-in', 'Scalability', 'Prioritization', 
-          'Enablement', 'Optimization', 'Accountability', 'Transparency', 'Roadmap', 'Cadence', 'Streamline', 'Impact', 'Outcomes', 
-          'Focus', 'Readiness', 'Velocity', 'Northstar', 
+          'Coffee', 'Pizza', 'Music', 'Books', 'Movies',
+          'Gaming', 'Travel', 'Beach', 'Mountains', 'Coding',
+          'Art', 'Dance', 'Yoga', 'Running', 'Cycling',
+          'Photography', 'Cooking', 'Baking', 'Gardening', 'Pets',
+          'Sunrise', 'Sunset', 'Rain', 'Snow', 'Stars'
         ];
 
-        // Lucide React icons as SVG components
+        // Icons
         const Trophy = ({ className }) => (
-          <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
           </svg>
         );
 
         const Users = ({ className }) => (
-          <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
           </svg>
         );
 
-        const Shuffle = ({ className }) => (
-          <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-        );
+        const generateGameCode = () => {
+          return Math.random().toString(36).substring(2, 8).toUpperCase();
+        };
 
         const BingoGame = () => {
-          const [setupStep, setSetupStep] = useState('items');
+          const [mode, setMode] = useState('home'); // home, host, join, game
+          const [gameCode, setGameCode] = useState('');
+          const [joinCode, setJoinCode] = useState('');
+          const [playerName, setPlayerName] = useState('');
+          const [playerId, setPlayerId] = useState('');
+          
+          // Game state
           const [itemsInput, setItemsInput] = useState(DEFAULT_ITEMS.join(', '));
-          const [bingoItems, setBingoItems] = useState(DEFAULT_ITEMS);
+          const [bingoItems, setBingoItems] = useState([]);
           const [players, setPlayers] = useState([]);
-          const [currentPlayer, setCurrentPlayer] = useState('');
           const [calledItems, setCalledItems] = useState([]);
-          const [gameStarted, setGameStarted] = useState(false);
           const [winners, setWinners] = useState([]);
+          const [myCard, setMyCard] = useState([]);
 
-          const generateCard = () => {
-            const shuffled = [...bingoItems].sort(() => Math.random() - 0.5);
+          // Subscribe to game updates
+          useEffect(() => {
+            if (!gameCode || !db) return;
+
+            const gameRef = db.ref(`games/${gameCode}`);
+            
+            gameRef.on('value', (snapshot) => {
+              const data = snapshot.val();
+              if (data) {
+                setBingoItems(data.items || []);
+                setPlayers(Object.values(data.players || {}));
+                setCalledItems(data.calledItems || []);
+                setWinners(data.winners || []);
+              }
+            });
+
+            return () => gameRef.off();
+          }, [gameCode]);
+
+          const generateCard = (items) => {
+            const shuffled = [...items].sort(() => Math.random() - 0.5);
             const card = shuffled.slice(0, 25);
             card[12] = 'FREE';
             return card.map(item => ({ text: item, marked: item === 'FREE' }));
           };
 
-          const setupItems = () => {
+          const hostGame = () => {
             const items = itemsInput
               .split(',')
               .map(item => item.trim())
               .filter(item => item.length > 0);
             
             if (items.length < 24) {
-              alert('Please enter at least 24 items (25 including FREE space)');
+              alert('Please enter at least 24 items');
               return;
             }
+
+            const code = generateGameCode();
+            const id = Date.now().toString();
             
+            setGameCode(code);
+            setPlayerId(id);
             setBingoItems(items);
-            setSetupStep('players');
-          };
-
-          const addPlayer = () => {
-            if (currentPlayer.trim() && !gameStarted) {
-              setPlayers([...players, {
-                name: currentPlayer.trim(),
-                card: generateCard(),
-                id: Date.now()
-              }]);
-              setCurrentPlayer('');
-            }
-          };
-
-          const startGame = () => {
-            if (players.length > 0) {
-              setGameStarted(true);
-              setCalledItems([]);
-              setWinners([]);
-            }
-          };
-
-          const callRandomItem = () => {
-            const uncalled = bingoItems.filter(item => !calledItems.includes(item));
-            if (uncalled.length > 0) {
-              const newItem = uncalled[Math.floor(Math.random() * uncalled.length)];
-              setCalledItems([...calledItems, newItem]);
-            }
-          };
-
-          const toggleSquare = (playerId, index) => {
-            const player = players.find(p => p.id === playerId);
-            if (!player) return;
             
-            const item = player.card[index];
+            const card = generateCard(items);
+            setMyCard(card);
+
+            // Create game in Firebase
+            db.ref(`games/${code}`).set({
+              items: items,
+              players: {
+                [id]: {
+                  id: id,
+                  name: playerName,
+                  card: card,
+                  isHost: true
+                }
+              },
+              calledItems: [],
+              winners: [],
+              createdAt: Date.now()
+            });
+
+            setMode('game');
+          };
+
+          const joinGame = () => {
+            if (!joinCode || !playerName) {
+              alert('Please enter game code and your name');
+              return;
+            }
+
+            const code = joinCode.toUpperCase();
+            
+            // Check if game exists
+            db.ref(`games/${code}`).once('value', (snapshot) => {
+              if (!snapshot.exists()) {
+                alert('Game not found!');
+                return;
+              }
+
+              const gameData = snapshot.val();
+              const id = Date.now().toString();
+              
+              setGameCode(code);
+              setPlayerId(id);
+              setBingoItems(gameData.items);
+              
+              const card = generateCard(gameData.items);
+              setMyCard(card);
+
+              // Add player to game
+              db.ref(`games/${code}/players/${id}`).set({
+                id: id,
+                name: playerName,
+                card: card,
+                isHost: false
+              });
+
+              setMode('game');
+            });
+          };
+
+          const toggleSquare = (index) => {
+            const item = myCard[index];
             
             if (item.text === 'FREE') {
-              setPlayers(players.map(p => {
-                if (p.id === playerId) {
-                  const newCard = [...p.card];
-                  newCard[index] = { ...item, marked: !item.marked };
-                  return { ...p, card: newCard };
-                }
-                return p;
-              }));
+              const newCard = [...myCard];
+              newCard[index] = { ...item, marked: !item.marked };
+              setMyCard(newCard);
+              db.ref(`games/${gameCode}/players/${playerId}/card`).set(newCard);
               return;
             }
             
+            // Add to called items if not already called
             if (!calledItems.includes(item.text)) {
-              setCalledItems([...calledItems, item.text]);
+              db.ref(`games/${gameCode}/calledItems`).set([...calledItems, item.text]);
             }
             
-            setPlayers(players.map(p => {
-              if (p.id === playerId) {
-                const newCard = [...p.card];
-                newCard[index] = { ...item, marked: !item.marked };
-                return { ...p, card: newCard };
-              }
-              return p;
-            }));
+            // Toggle square
+            const newCard = [...myCard];
+            newCard[index] = { ...item, marked: !item.marked };
+            setMyCard(newCard);
+            db.ref(`games/${gameCode}/players/${playerId}/card`).set(newCard);
           };
 
           const checkWinner = (card) => {
@@ -147,210 +217,222 @@
             return false;
           };
 
-          const claimBingo = (playerId) => {
-            console.log('Claim BINGO clicked for player:', playerId);
+          const claimBingo = () => {
             const player = players.find(p => p.id === playerId);
-            console.log('Player found:', player);
-            console.log('Player card:', player?.card);
-            
-            if (!player) {
-              alert('Player not found!');
-              return;
-            }
-            
+            if (!player) return;
+
             if (winners.includes(player.name)) {
               alert(`${player.name} has already won!`);
               return;
             }
             
-            const hasWon = checkWinner(player.card);
-            console.log('Has won:', hasWon);
-            
-            if (hasWon) {
-              console.log('Adding winner:', player.name);
-              setWinners([...winners, player.name]);
+            if (checkWinner(myCard)) {
+              db.ref(`games/${gameCode}/winners`).set([...winners, player.name]);
               alert(`🎉 Congratulations ${player.name}! You have BINGO!`);
             } else {
-              alert(`${player.name} does not have BINGO yet! You need 5 in a row (horizontal, vertical, or diagonal).`);
+              alert('Not quite! You need 5 in a row (horizontal, vertical, or diagonal).');
             }
           };
 
           const resetGame = () => {
-            setSetupStep('items');
-            setItemsInput(DEFAULT_ITEMS.join(', '));
-            setBingoItems(DEFAULT_ITEMS);
-            setPlayers([]);
-            setCalledItems([]);
-            setGameStarted(false);
-            setWinners([]);
+            if (confirm('Are you sure you want to reset the game?')) {
+              setMode('home');
+              setGameCode('');
+              setJoinCode('');
+              setPlayerName('');
+              setPlayerId('');
+              setMyCard([]);
+            }
           };
 
+          // Home Screen
+          if (mode === 'home') {
+            return (
+              <div className="min-h-screen bg-gradient-to-br from-purple-500 to-pink-500 p-4 flex items-center justify-center">
+                <div className="bg-white rounded-lg shadow-xl p-8 max-w-md w-full">
+                  <h1 className="text-3xl font-bold text-center mb-8 flex items-center justify-center gap-3">
+                    <Trophy className="w-10 h-10 text-purple-600" />
+                    Multiplayer Bingo
+                  </h1>
+                  
+                  <div className="space-y-4">
+                    <input
+                      type="text"
+                      value={playerName}
+                      onChange={(e) => setPlayerName(e.target.value)}
+                      placeholder="Enter your name"
+                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    />
+                    
+                    <button
+                      onClick={() => setMode('host')}
+                      disabled={!playerName}
+                      className="w-full px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition font-bold disabled:bg-gray-400"
+                    >
+                      Host New Game
+                    </button>
+                    
+                    <div className="relative">
+                      <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-gray-300"></div>
+                      </div>
+                      <div className="relative flex justify-center text-sm">
+                        <span className="px-2 bg-white text-gray-500">OR</span>
+                      </div>
+                    </div>
+                    
+                    <input
+                      type="text"
+                      value={joinCode}
+                      onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                      placeholder="Enter game code"
+                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 uppercase"
+                    />
+                    
+                    <button
+                      onClick={joinGame}
+                      disabled={!playerName || !joinCode}
+                      className="w-full px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-bold disabled:bg-gray-400"
+                    >
+                      Join Game
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          // Host Setup Screen
+          if (mode === 'host') {
+            return (
+              <div className="min-h-screen bg-gradient-to-br from-purple-500 to-pink-500 p-4">
+                <div className="max-w-2xl mx-auto">
+                  <div className="bg-white rounded-lg shadow-xl p-6 mb-4">
+                    <button
+                      onClick={() => setMode('home')}
+                      className="text-purple-600 hover:text-purple-800 mb-4"
+                    >
+                      ← Back
+                    </button>
+                    
+                    <h2 className="text-2xl font-bold mb-4">Setup Bingo Items</h2>
+                    <p className="text-gray-600 mb-4">
+                      Enter at least 24 comma-separated items for the bingo cards.
+                    </p>
+                    
+                    <textarea
+                      value={itemsInput}
+                      onChange={(e) => setItemsInput(e.target.value)}
+                      placeholder="Coffee, Pizza, Music, Books, Movies, ..."
+                      rows={8}
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-4 font-mono"
+                    />
+                    
+                    <div className="flex justify-between items-center text-sm text-gray-600 mb-4">
+                      <span>
+                        Items: {itemsInput.split(',').filter(item => item.trim().length > 0).length}
+                      </span>
+                      <span>
+                        {itemsInput.split(',').filter(item => item.trim().length > 0).length >= 24 ? '✓ Ready' : 'Need 24+'}
+                      </span>
+                    </div>
+                    
+                    <button
+                      onClick={hostGame}
+                      className="w-full px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition font-bold"
+                    >
+                      Create Game
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          // Game Screen
           return (
             <div className="min-h-screen bg-gradient-to-br from-purple-500 to-pink-500 p-2 sm:p-4">
               <div className="max-w-7xl mx-auto">
-                <h1 className="text-2xl sm:text-4xl font-bold text-white text-center mb-4 sm:mb-8 flex items-center justify-center gap-2 sm:gap-3">
+                <h1 className="text-2xl sm:text-4xl font-bold text-white text-center mb-2 sm:mb-4 flex items-center justify-center gap-2 sm:gap-3">
                   <Trophy className="w-6 h-6 sm:w-10 sm:h-10" />
-                  Multiplayer Meeting Bingo
+                  Multiplayer Bingo
                 </h1>
 
-                {!gameStarted ? (
-                  setupStep === 'items' ? (
-                    <div className="bg-white rounded-lg shadow-xl p-4 sm:p-6 mb-4 sm:mb-6">
-                      <h2 className="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">Setup Bingo Items</h2>
-                      <p className="text-sm sm:text-base text-gray-600 mb-3 sm:mb-4">
-                        Enter at least 24 comma-separated items for the bingo cards. One will be replaced with FREE.
-                      </p>
-                      <textarea
-                        value={itemsInput}
-                        onChange={(e) => setItemsInput(e.target.value)}
-                        placeholder="Coffee, Pizza, Music, Books, Movies, ..."
-                        rows={8}
-                        className="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm sm:text-base mb-3 sm:mb-4 font-mono"
-                      />
-                      <div className="flex justify-between items-center text-sm text-gray-600 mb-3 sm:mb-4">
-                        <span>
-                          Items: {itemsInput.split(',').filter(item => item.trim().length > 0).length}
-                        </span>
-                        <span className="text-xs sm:text-sm">
-                          {itemsInput.split(',').filter(item => item.trim().length > 0).length >= 24 ? '✓ Ready' : 'Need 24+'}
-                        </span>
-                      </div>
+                <div className="bg-white rounded-lg shadow-xl p-3 sm:p-4 mb-3 sm:mb-4">
+                  <div className="flex flex-col sm:flex-row justify-between items-center gap-2">
+                    <div>
+                      <div className="text-sm text-gray-600">Game Code:</div>
+                      <div className="text-2xl sm:text-3xl font-bold text-purple-600">{gameCode}</div>
+                    </div>
+                    <div className="flex gap-2">
                       <button
-                        onClick={setupItems}
-                        className="w-full px-4 sm:px-6 py-2 sm:py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition font-bold text-sm sm:text-base"
+                        onClick={resetGame}
+                        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition text-sm"
                       >
-                        Continue to Players
+                        Leave Game
                       </button>
                     </div>
-                  ) : (
-                    <div className="bg-white rounded-lg shadow-xl p-4 sm:p-6 mb-4 sm:mb-6">
-                      <div className="flex items-center justify-between mb-3 sm:mb-4">
-                        <h2 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
-                          <Users className="w-5 h-5 sm:w-6 sm:h-6" />
-                          Add Players
-                        </h2>
-                        <button
-                          onClick={() => setSetupStep('items')}
-                          className="text-sm text-purple-600 hover:text-purple-800"
-                        >
-                          ← Edit Items
-                        </button>
-                      </div>
-                      <div className="flex gap-2 mb-4">
-                        <input
-                          type="text"
-                          value={currentPlayer}
-                          onChange={(e) => setCurrentPlayer(e.target.value)}
-                          onKeyPress={(e) => e.key === 'Enter' && addPlayer()}
-                          placeholder="Enter player name"
-                          className="flex-1 px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm sm:text-base"
-                        />
-                        <button
-                          onClick={addPlayer}
-                          className="px-4 sm:px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition text-sm sm:text-base"
-                        >
-                          Add
-                        </button>
-                      </div>
-                      {players.length > 0 && (
-                        <>
-                          <div className="mb-4">
-                            <h3 className="font-semibold mb-2 text-sm sm:text-base">Players ({players.length}):</h3>
-                            <div className="flex flex-wrap gap-2">
-                              {players.map(player => (
-                                <span key={player.id} className="px-2 sm:px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-xs sm:text-sm">
-                                  {player.name}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                          <button
-                            onClick={startGame}
-                            className="w-full px-4 sm:px-6 py-2 sm:py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-bold text-sm sm:text-base"
-                          >
-                            Start Game
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )
-                ) : (
-                  <>
-                    <div className="bg-white rounded-lg shadow-xl p-4 sm:p-6 mb-4 sm:mb-6">
-                      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 sm:gap-0 mb-4">
-                        <h2 className="text-lg sm:text-2xl font-bold">Called Items ({calledItems.length}/{bingoItems.length})</h2>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={callRandomItem}
-                            disabled={calledItems.length === bingoItems.length}
-                            className="flex-1 sm:flex-none px-3 sm:px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:bg-gray-400 flex items-center justify-center gap-2 text-sm sm:text-base"
-                          >
-                            <Shuffle className="w-4 h-4" />
-                            Call Item
-                          </button>
-                          <button
-                            onClick={resetGame}
-                            className="flex-1 sm:flex-none px-3 sm:px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition text-sm sm:text-base"
-                          >
-                            Reset
-                          </button>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1 sm:gap-2">
-                        {calledItems.map((item, i) => (
-                          <span key={i} className="px-2 sm:px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs sm:text-sm">
-                            {item}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
+                  </div>
+                </div>
 
-                    {winners.length > 0 && (
-                      <div className="bg-yellow-100 border-2 border-yellow-400 rounded-lg p-3 sm:p-4 mb-4 sm:mb-6">
-                        <h2 className="text-lg sm:text-2xl font-bold text-yellow-800 flex items-center gap-2">
-                          <Trophy className="w-5 h-5 sm:w-6 sm:h-6" />
-                          Winners: {winners.join(', ')}!
-                        </h2>
-                      </div>
-                    )}
+                <div className="bg-white rounded-lg shadow-xl p-3 sm:p-4 mb-3 sm:mb-4">
+                  <h2 className="text-lg sm:text-xl font-bold mb-2">
+                    Players ({players.length}) | Called Items ({calledItems.length}/{bingoItems.length})
+                  </h2>
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    {players.map(player => (
+                      <span key={player.id} className="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-sm flex items-center gap-1">
+                        {player.name}
+                        {player.isHost && <span className="text-xs">👑</span>}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-1 sm:gap-2">
+                    {calledItems.map((item, i) => (
+                      <span key={i} className="px-2 sm:px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs sm:text-sm">
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:gap-6">
-                      {players.map(player => (
-                        <div key={player.id} className="bg-white rounded-lg shadow-xl p-3 sm:p-4">
-                          <h3 className="text-lg sm:text-xl font-bold mb-2 sm:mb-3 text-center">{player.name}</h3>
-                          <div className="grid grid-cols-5 gap-1 mb-2 sm:mb-3 max-w-md mx-auto">
-                            {player.card.map((square, index) => (
-                              <button
-                                key={index}
-                                onClick={() => toggleSquare(player.id, index)}
-                                className={`aspect-square flex items-center justify-center text-[10px] sm:text-xs font-semibold rounded transition ${
-                                  square.marked
-                                    ? 'bg-green-500 text-white'
-                                    : calledItems.includes(square.text)
-                                    ? 'bg-yellow-200 text-gray-800'
-                                    : 'bg-gray-100 text-gray-600'
-                                } ${square.text === 'FREE' ? 'bg-purple-500 text-white' : ''} hover:opacity-80 p-1`}
-                              >
-                                <span className="break-words text-center leading-tight">{square.text}</span>
-                              </button>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              console.log('Button clicked for player:', player.id);
-                              claimBingo(player.id);
-                            }}
-                            disabled={winners.includes(player.name)}
-                            className="w-full px-3 sm:px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 active:bg-purple-800 transition disabled:bg-gray-400 disabled:cursor-not-allowed font-bold text-sm sm:text-base cursor-pointer"
-                          >
-                            {winners.includes(player.name) ? 'WINNER! 🎉' : 'Claim BINGO!'}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </>
+                {winners.length > 0 && (
+                  <div className="bg-yellow-100 border-2 border-yellow-400 rounded-lg p-3 sm:p-4 mb-3 sm:mb-4">
+                    <h2 className="text-lg sm:text-2xl font-bold text-yellow-800 flex items-center gap-2">
+                      <Trophy className="w-5 h-5 sm:w-6 sm:h-6" />
+                      Winners: {winners.join(', ')}!
+                    </h2>
+                  </div>
                 )}
+
+                <div className="bg-white rounded-lg shadow-xl p-3 sm:p-4">
+                  <h3 className="text-lg sm:text-xl font-bold mb-2 sm:mb-3 text-center">Your Card - {playerName}</h3>
+                  <div className="grid grid-cols-5 gap-1 mb-2 sm:mb-3 max-w-md mx-auto">
+                    {myCard.map((square, index) => (
+                      <button
+                        key={index}
+                        onClick={() => toggleSquare(index)}
+                        className={`aspect-square flex items-center justify-center text-[10px] sm:text-xs font-semibold rounded transition ${
+                          square.marked
+                            ? 'bg-green-500 text-white'
+                            : calledItems.includes(square.text)
+                            ? 'bg-yellow-200 text-gray-800'
+                            : 'bg-gray-100 text-gray-600'
+                        } ${square.text === 'FREE' ? 'bg-purple-500 text-white' : ''} hover:opacity-80 p-1`}
+                      >
+                        <span className="break-words text-center leading-tight">{square.text}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={claimBingo}
+                    disabled={winners.includes(playerName)}
+                    className="w-full px-3 sm:px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 active:bg-purple-800 transition disabled:bg-gray-400 disabled:cursor-not-allowed font-bold text-sm sm:text-base cursor-pointer"
+                  >
+                    {winners.includes(playerName) ? 'WINNER! 🎉' : 'Claim BINGO!'}
+                  </button>
+                </div>
               </div>
             </div>
           );
