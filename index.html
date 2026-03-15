@@ -14,6 +14,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-check-compat.js"></script>
+    <script src="config.js"></script>
 </head>
 <body>
     <div id="root"></div>
@@ -21,17 +22,8 @@
     <script type="text/babel">
         const { useState, useEffect } = React;
 
-        // 🔥 FIREBASE CONFIG
-        const firebaseConfig = {
-          apiKey: "AIzaSyCSan1ZAZX4bSPknUxDRvjEQV8pe8D9Iyw",
-          authDomain: "meeting-bingo-f8cd2.firebaseapp.com",
-          databaseURL: "https://meeting-bingo-f8cd2-default-rtdb.firebaseio.com",
-          projectId: "meeting-bingo-f8cd2",
-          storageBucket: "meeting-bingo-f8cd2.firebasestorage.app",
-          messagingSenderId: "857358943755",
-          appId: "1:857358943755:web:d24ffbff333d80cf50e90e",
-          measurementId: "G-PZ24LG3ZWK"
-        };
+        // 🔥 FIREBASE CONFIG — loaded from config.js (see config.example.js)
+        const firebaseConfig = window.firebaseConfig;
 
         // Initialize Firebase
         let db;
