@@ -232,18 +232,7 @@
           const toggleSquare = async (index) => {
             const item = myCard[index];
             
-            if (item.text === 'FREE') {
-              const newCard = [...myCard];
-              newCard[index] = { ...item, marked: !item.marked };
-              setMyCard(newCard);
-              
-              try {
-                await db.ref(`games/${gameCode}/players/${playerId}/card`).set(newCard);
-              } catch (error) {
-                console.error('Error updating card:', error);
-              }
-              return;
-            }
+            if (item.text === 'FREE') return;
             
             try {
               // Add to called items if not already called
